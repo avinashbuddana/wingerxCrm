@@ -42,6 +42,7 @@ import { ModulesModule } from 'src/modules/modules.module';
 import { ClickHouseModule } from './database/clickhouse/clickhouse.module';
 import { CoreEngineModule } from './engine/core-modules/core-engine.module';
 import { I18nModule } from './engine/core-modules/i18n/i18n.module';
+import { WingerXAiModule } from './engine/core-modules/wingerx-ai/wingerx-ai.module';
 
 // TODO: Remove this middleware when all the rest endpoints are migrated to TwentyORM
 const MIGRATED_REST_METHODS = [
@@ -76,6 +77,7 @@ const MIGRATED_REST_METHODS = [
     UserSessionModule,
     WorkspaceMetadataVersionModule,
     I18nModule,
+    WingerXAiModule,
     ...AppModule.getConditionalModules(),
   ],
   providers: [
@@ -142,6 +144,13 @@ export class AppModule {
     consumer
       .apply(ApiRequestContextMiddleware, McpMethodGuardMiddleware)
       .forRoutes({ path: ApiPath.Mcp, method: RequestMethod.ALL });
+
+    consumer
+      .apply(RestCoreMiddleware, WorkspaceAuthContextMiddleware)
+      .forRoutes(
+        { path: 'internal/ai/health', method: RequestMethod.GET },
+        { path: 'internal/ai/generate', method: RequestMethod.POST },
+      );
 
     for (const method of MIGRATED_REST_METHODS) {
       consumer
