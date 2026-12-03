@@ -19,6 +19,12 @@ describe('apiProxyPrefixes', () => {
     expect(isProxiedPath(`/${apiPath}?query=value`)).toBe(true);
   });
 
+  it('should proxy the V02 health check without proxying prompt generation', () => {
+    expect(isProxiedPath('/internal/ai/health')).toBe(true);
+    expect(isProxiedPath('/internal/ai/health?retry=1')).toBe(true);
+    expect(isProxiedPath('/internal/ai/generate')).toBe(false);
+  });
+
   it.each(Object.values(AppPath))(
     'should not proxy the SPA route %s',
     (appPath) => {
