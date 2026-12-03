@@ -1484,6 +1484,11 @@ const OutreachView = ({
           </StyledRuleText>
         </StyledWidePanel>
       ) : null}
+         <RestaurantCsvImportPanel
+        onImportComplete={() => {
+          restaurants.refetch?.();
+        }}
+      />
       <StyledWidePanel>
         <StyledPanelHeader>
           <div>
