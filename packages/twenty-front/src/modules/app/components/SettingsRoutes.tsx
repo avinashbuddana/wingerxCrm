@@ -250,6 +250,12 @@ const SettingsApiWebhooks = lazy(() =>
   ),
 );
 
+const SettingsIntegrations = lazy(() =>
+  import('~/pages/settings/integrations/SettingsIntegrations').then((module) => ({
+    default: module.SettingsIntegrations,
+  })),
+);
+
 const SettingsAI = lazy(() =>
   import('~/pages/settings/ai/SettingsAI').then((module) => ({
     default: module.SettingsAI,
@@ -845,6 +851,10 @@ const createSettingsRouteElements = ({
       }
     >
       <Route path={SettingsPath.AI} element={<SettingsAI />} />
+      <Route
+        path={SettingsPath.Integrations}
+        element={<SettingsIntegrations />}
+      />
       <Route path={SettingsPath.AiPrompts} element={<SettingsAiPrompts />} />
       <Route
         path={SettingsPath.AiNewAgent}
