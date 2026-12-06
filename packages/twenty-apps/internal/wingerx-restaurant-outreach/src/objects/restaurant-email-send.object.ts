@@ -61,7 +61,7 @@ const STATUS_OPTION_IDS: Record<(typeof OUTREACH_STATUSES)[number], string> = {
   BOUNCED: 'ba75fd20-8c0c-4d24-8f35-176d5973b128',
   FAILED: 'ba75fd20-8c0c-4d24-8f35-176d5973b129',
   REPLIED: 'ba75fd20-8c0c-4d24-8f35-176d5973b130',
-  OPTED_OUT: 'ba75fd20-8c0c-4d24-8f35-176d5973b131',
+  OPTED_OUT: 'ba75fd20-8c0c-4d24-8f35-176d5973b135',
 };
 
 export default defineObject({

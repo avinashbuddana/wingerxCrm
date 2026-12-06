@@ -24,7 +24,7 @@ export default defineView({
   icon: 'IconMail',
   position: 0,
   fields: fields.map(([field, size], position) => ({
-    universalIdentifier: `ba75fd20-8c0c-4d24-8f35-176d5973b14${position + 1}`,
+    universalIdentifier: `ba75fd20-8c0c-4d24-8f35-176d5973b2${String(position + 1).padStart(2, "0")}`,
     fieldMetadataUniversalIdentifier: RESTAURANT_EMAIL_SEND_FIELDS[field],
     position,
     size,
