@@ -42,7 +42,7 @@ const mockTwenty = (prospects, latest = (record) => record, beforePipelineUpdate
         const filter = new URLSearchParams(path.split('?')[1]).get('filter');
         const prospectId = filter.match(/id\[eq\]:([^,]+)/)[1];
         const prospect = prospects.find((record) => record.id === prospectId);
-        const acceptedAt = sends.find((record) => record.prospectReference === prospectId).sentAt;
+        const acceptedAt = sends.find((record) => record.prospectReference === prospectId).providerAcceptedAt;
         assert.ok(filter.includes('stage[eq]:READY'));
         assert.ok(filter.includes('latestReplyAt[is]:NULL'));
         assert.ok(filter.includes('emailSuppressed[eq]:false'));
@@ -66,14 +66,20 @@ const mockTwenty = (prospects, latest = (record) => record, beforePipelineUpdate
 test('reserves no more than 100 sends per IST day across pages and reruns', async () => {
   const { client, sends } = mockTwenty(Array.from({ length: 103 }, (_, index) => ready(index)));
   const send = async () => {
-    assert.equal(sends.at(-1).sendStatus, 'RESERVED');
+    assert.equal(sends.at(-1).sendStatus, 'QUEUED');
     return '<accepted@example.com>';
   };
   assert.equal((await runPosEmailBatch({ client, send, now })).eligible, 100);
   assert.equal(sends.length, 0);
-  assert.equal((await runPosEmailBatch({ client, send, now, dryRun: false })).sent, 100);
-  assert.ok(sends.every((record) => record.dispatchDay === '2026-11-13' && record.sendStatus === 'SENT' && record.pipelineCheckedAt));
-  assert.equal((await runPosEmailBatch({ client, send, now, dryRun: false })).sent, 0);
+  assert.equal((await runPosEmailBatch({ client, send, now, dryRun: false })).providerAccepted, 100);
+  assert.ok(sends.every((record) =>
+    record.dispatchDay === '2026-11-13' &&
+    record.sendStatus === 'PROVIDER_ACCEPTED' &&
+    record.sendStatus !== 'DELIVERED' &&
+    record.queuedAt &&
+    record.providerAcceptedAt &&
+    record.pipelineCheckedAt));
+  assert.equal((await runPosEmailBatch({ client, send, now, dryRun: false })).providerAccepted, 0);
   const tomorrow = () => new Date('2026-11-13T20:00:00Z');
   assert.equal((await runPosEmailBatch({ client, now: tomorrow })).eligible, 3);
 });
@@ -92,18 +98,20 @@ test('skips suppressed, unapproved, replied, and duplicate addresses and recheck
     return '<accepted@example.com>';
   };
   const result = await runPosEmailBatch({ client, send, now, dryRun: false });
-  assert.equal(result.skipped, 1);
-  assert.equal(result.sent, 1);
+  assert.equal(result.optedOut, 1);
+  assert.equal(result.providerAccepted, 1);
   assert.deepEqual(recipients, ['restaurant5@example.com']);
-  assert.equal(sends[0].sendStatus, 'SKIPPED');
+  assert.equal(sends[0].sendStatus, 'OPTED_OUT');
+  assert.ok(sends[0].optedOutAt);
 });
 
-test('retains ambiguous sends for review without trying the same address again', async () => {
+test('marks failed SMTP sends with FAILED status and timestamp without retrying same address', async () => {
   const { client, sends } = mockTwenty([ready(1), ready(2)]);
   const send = async () => { throw new Error('SMTP timed out'); };
   const result = await runPosEmailBatch({ client, send, now, dryRun: false });
-  assert.equal(result.needsReview, 1);
-  assert.equal(sends[0].sendStatus, 'REVIEW');
+  assert.equal(result.failed, 1);
+  assert.equal(sends[0].sendStatus, 'FAILED');
+  assert.ok(sends[0].failedAt);
   assert.equal((await runPosEmailBatch({ client, now })).eligible, 1);
 });
 
@@ -120,7 +128,7 @@ test('limits a pilot to the specified approved address', async () => {
   assert.deepEqual(recipients, ['restaurant2@example.com']);
 });
 
-test('moves a sent restaurant to Contacted and schedules the next action three days later', async () => {
+test('moves a provider-accepted restaurant to Contacted and schedules the next action three days later', async () => {
   const prospect = ready(1);
   const { client } = mockTwenty([prospect]);
   await runPosEmailBatch({ client, send: async () => '<accepted@example.com>', now, dryRun: false });
@@ -137,14 +145,14 @@ test('keeps an intervening reply stage and retries only a pending pipeline check
   });
   const send = async () => '<accepted@example.com>';
   const first = await runPosEmailBatch({ client, send, now, dryRun: false });
-  assert.equal(first.sent, 1);
+  assert.equal(first.providerAccepted, 1);
   assert.equal(first.pipelinePending, 1);
   assert.equal(prospect.stage, 'REPLIED');
   assert.equal(sends[0].pipelineCheckedAt, undefined);
   const second = await runPosEmailBatch({ client, now, dryRun: false });
-  assert.equal(second.sent, 0);
+  assert.equal(second.providerAccepted, 0);
   assert.equal(second.pipelinePending, 0);
-  assert.equal(sends[0].sendStatus, 'SENT');
+  assert.equal(sends[0].sendStatus, 'PROVIDER_ACCEPTED');
   assert.equal(sends[0].pipelineCheckedAt, now().toISOString());
   assert.equal(prospect.stage, 'REPLIED');
 });
@@ -161,7 +169,7 @@ test('reconciles an accepted send without replacing a newer follow-up date or re
   });
   assert.equal(first.pipelinePending, 1);
   const second = await runPosEmailBatch({ client, now, dryRun: false });
-  assert.equal(second.sent, 0);
+  assert.equal(second.providerAccepted, 0);
   assert.equal(second.pipelinePending, 0);
   assert.equal(prospect.stage, 'CONTACTED');
   assert.equal(prospect.nextActionAt, '2026-11-20T04:30:00Z');
